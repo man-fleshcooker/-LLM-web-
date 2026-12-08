@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>VulnLens · Web 代码漏洞智能检测与修复</title>
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#/dashboard" aria-label="VulnLens 首页">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" width="30" height="30" fill="none">
+            <path d="M16 3.5 27 7v8.2c0 6.1-4.3 11.2-11 13.3C9.3 26.4 5 21.3 5 15.2V7l11-3.5Z" fill="url(#g1)" stroke="#5eead4" stroke-width="1.2"/>
+            <circle cx="15" cy="14.5" r="4.6" stroke="#ecfeff" stroke-width="1.8"/>
+            <path d="m18.6 18.2 4.2 4.2" stroke="#ecfeff" stroke-width="1.8" stroke-linecap="round"/>
+            <defs>
+              <linearGradient id="g1" x1="5" y1="3" x2="28" y2="29" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0f766e"/><stop offset="1" stop-color="#1d4ed8"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        <span class="brand-text">
+          <strong>VulnLens</strong>
+          <small>LLM 代码安全审计</small>
+        </span>
+      </a>
+
+      <nav class="nav" aria-label="主导航">
+        <a class="nav-item" data-nav="dashboard" href="#/dashboard">
+          <span class="nav-icon" data-icon="grid"></span><span>总览</span>
+        </a>
+        <a class="nav-item" data-nav="new" href="#/new">
+          <span class="nav-icon" data-icon="plus"></span><span>新建扫描</span>
+        </a>
+        <a class="nav-item" data-nav="history" href="#/history">
+          <span class="nav-icon" data-icon="history"></span><span>扫描记录</span>
+        </a>
+        <a class="nav-item" data-nav="help" href="#/help">
+          <span class="nav-icon" data-icon="book"></span><span>使用说明</span>
+        </a>
+      </nav>
+
+      <div class="sidebar-card">
+        <div class="sidebar-card-title">检测引擎</div>
+        <div class="engine-line"><span class="dot" id="engineDot"></span><span id="engineText">检查中…</span></div>
+        <div class="engine-meta" id="engineMeta">—</div>
+      </div>
+
+      <div class="sidebar-foot">
+        <span>VulnLens v1.0.0</span>
+        <span class="foot-note">本地部署 · 数据不出域*</span>
+      </div>
+    </aside>
+
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" aria-label="打开菜单">
+          <span data-icon="menu"></span>
+        </button>
+        <div class="page-heading">
+          <h1 id="pageTitle">总览</h1>
+          <p id="pageSubtitle">基于大语言模型的 Web 代码漏洞智能检测与修复</p>
+        </div>
+        <div class="topbar-actions">
+          <button class="pill-btn" id="llmPill" type="button" title="点击测试大模型连接">
+            <span class="dot"></span><span id="llmPillText">检查中</span>
+          </button>
+          <a class="btn btn-primary btn-sm" href="#/new">
+            <span data-icon="plus"></span><span>新建扫描</span>
+          </a>
+        </div>
+      </header>
+
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div id="toastRoot" class="toast-root" role="status" aria-live="polite"></div>
+  <div id="modalRoot"></div>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

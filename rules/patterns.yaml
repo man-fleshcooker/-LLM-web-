@@ -1,0 +1,276 @@
+# VulnLens 签名规则
+# 说明：
+#   languages      适用语言（any 表示全部）
+#   type           漏洞类型键（见 app/analyzers/types.py）
+#   regex          逐行匹配的正则
+#   require_source 为 true 时，仅当该行同时出现污染源（req./$_GET/request.getParameter 等）才报告
+#   confidence     规则置信度（0~1），最终风险分由 risk.py 结合上下文计算
+rules:
+  - id: GEN-SECRET-ASSIGN
+    languages: [any]
+    type: hardcoded_secret
+    title: 源码中存在硬编码凭据
+    regex: >-
+      (?i)(password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)\s*[:=]\s*["'][^"']{8,}["']
+    confidence: 0.7
+    description: 检测到以字符串字面量形式出现的口令、密钥或令牌。凭据应通过环境变量或密钥管理服务注入。
+
+  - id: GEN-PRIVATE-KEY
+    languages: [any]
+    type: hardcoded_secret
+    title: 源码中包含私钥文件内容
+    regex: >-
+      -----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----
+    confidence: 0.95
+    description: PEM 私钥不应出现在源码仓库中，一旦泄露可用于冒充服务或解密数据。
+
+  - id: GEN-AWS-KEY
+    languages: [any]
+    type: hardcoded_secret
+    title: 疑似硬编码 AWS Access Key
+    regex: >-
+      \bAKIA[0-9A-Z]{16}\b
+    confidence: 0.9
+    description: 检测到 AWS Access Key ID 格式的字符串，应立即轮换并改用 IAM 角色或密钥管理服务。
+
+  - id: GEN-GITHUB-TOKEN
+    languages: [any]
+    type: hardcoded_secret
+    title: 疑似硬编码 GitHub Token
+    regex: >-
+      \bgh[pousr]_[A-Za-z0-9]{20,}\b
+    confidence: 0.9
+    description: 检测到 GitHub 个人访问令牌格式的字符串，可能导致仓库被未授权访问。
+
+  - id: GEN-OPENAI-KEY
+    languages: [any]
+    type: hardcoded_secret
+    title: 疑似硬编码 API Key
+    regex: >-
+      \bsk-[A-Za-z0-9_-]{20,}\b
+    confidence: 0.82
+    description: 检测到以 sk- 开头的 API Key 字面量，可能被用于消耗账户额度。
+
+  - id: GEN-JWT
+    languages: [any]
+    type: hardcoded_secret
+    title: 源码中包含 JWT 令牌
+    regex: >-
+      \beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b
+    confidence: 0.62
+    description: 检测到 JWT 结构字符串。若为真实令牌而非测试数据，应移除并轮换密钥。
+
+  - id: PY-CORS-WILDCARD
+    languages: [python]
+    type: security_misconfig
+    title: CORS 允许任意来源
+    regex: >-
+      (?:allow_origins|origins)\s*=\s*\[\s*["']\*["']
+    confidence: 0.72
+    description: 通配符 CORS 配置会使任意站点读取接口响应；若同时允许凭据，风险更高。
+
+  - id: PY-DEBUG-RUN
+    languages: [python]
+    type: security_misconfig
+    title: Web 服务以调试模式启动
+    regex: >-
+      \.run\s*\([^)]*debug\s*=\s*True
+    confidence: 0.78
+    description: 调试模式会暴露堆栈与交互式调试器，生产环境必须关闭。
+
+  - id: JS-CORS-WILDCARD
+    languages: [javascript, typescript]
+    type: security_misconfig
+    title: CORS 允许任意来源
+    regex: >-
+      \borigin\s*:\s*["']\*["']
+    confidence: 0.72
+    description: Express/CORS 中间件允许任意来源访问接口，可能造成跨域数据泄露。
+
+  - id: JS-JWT-NONE
+    languages: [javascript, typescript]
+    type: weak_crypto
+    title: JWT 允许 none 算法
+    regex: >-
+      algorithms?\s*:\s*(?:\[\s*)?["']none["']
+    confidence: 0.9
+    description: 接受 none 算法意味着攻击者可伪造任意 JWT，应固定使用 HS256/RS256 等安全算法并校验签名。
+
+  - id: JS-EXEC-REQ
+    languages: [javascript, typescript]
+    type: rce
+    title: 子进程执行来自请求的命令
+    regex: >-
+      \b(?:exec|execSync|spawn|spawnSync)\s*\(
+    require_source: true
+    confidence: 0.72
+    description: child_process 调用同一行出现了请求数据，若直接拼接则存在命令注入。
+
+  - id: JS-EVAL-REQ
+    languages: [javascript, typescript]
+    type: code_injection
+    title: eval/new Function 执行不可信内容
+    regex: >-
+      \beval\s*\(|new\s+Function\s*\(
+    require_source: true
+    confidence: 0.75
+    description: 动态代码执行会将字符串作为程序运行，用户可控时等同于远程代码执行。
+
+  - id: JS-HTML-SINK
+    languages: [javascript, typescript]
+    type: xss
+    title: 将请求数据写入 HTML 汇聚点
+    regex: >-
+      \.innerHTML\s*=|document\.write\s*\(|dangerouslySetInnerHTML
+    require_source: true
+    confidence: 0.72
+    description: 将未编码的请求数据写入 innerHTML/document.write 会导致 DOM 型 XSS。
+
+  - id: PHP-XSS-CONCAT
+    languages: [php]
+    type: xss
+    title: HTML 片段拼接请求参数
+    regex: >-
+      \.\=\s*['"][^;]{0,300}<[A-Za-z][^;]{0,300}\$_(?:GET|POST|REQUEST|COOKIE)
+    confidence: 0.78
+    description: 以 .= 拼接含 HTML 标签的字符串时直接插入了请求参数，若该变量随后输出到页面会导致 XSS。
+
+  - id: PHP-EVAL-SUPERGLOBAL
+    languages: [php]
+    type: code_injection
+    title: eval/assert 执行请求参数
+    regex: >-
+      \b(?:eval|assert)\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE|FILES)
+    confidence: 0.95
+    description: 直接执行来自 HTTP 请求的字符串，攻击者可执行任意 PHP 代码。
+
+  - id: PHP-INCLUDE-SUPERGLOBAL
+    languages: [php]
+    type: path_traversal
+    title: include/require 使用请求参数路径
+    regex: >-
+      \b(?:include|require)(?:_once)?\s*\(?\s*\$_(?:GET|POST|REQUEST|COOKIE)
+    confidence: 0.95
+    description: 文件包含路径可由请求控制，攻击者可包含远程或本地敏感文件，甚至执行任意代码。
+
+  - id: PHP-UNSERIALIZE-SUPERGLOBAL
+    languages: [php]
+    type: deserialization
+    title: unserialize 接收请求参数
+    regex: >-
+      \bunserialize\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)
+    confidence: 0.95
+    description: 反序列化不可信输入可触发 POP 链，导致任意代码执行。
+
+  - id: PHP-EXTRACT
+    languages: [php]
+    type: security_misconfig
+    title: extract 导入请求数组
+    regex: >-
+      \bextract\s*\(\s*\$_
+    confidence: 0.7
+    description: extract($_GET/$_POST) 可覆盖任意局部变量，可能绕过认证或改变程序逻辑。
+
+  - id: PHP-SYSTEM-SUPERGLOBAL
+    languages: [php]
+    type: rce
+    title: 命令执行函数接收请求参数
+    regex: >-
+      \b(?:system|exec|shell_exec|passthru|popen|proc_open)\s*\(\s*\$_(?:GET|POST|REQUEST|COOKIE)
+    confidence: 0.95
+    description: 请求参数直接进入系统命令执行函数，攻击者可执行任意命令。
+
+  - id: PHP-SQL-SUPERGLOBAL
+    languages: [php]
+    type: sqli
+    title: SQL 查询直接拼接请求参数
+    regex: >-
+      \b(?:mysql_query|mysqli_query|mysqli_multi_query|pg_query)\s*\([^;]*\$_(?:GET|POST|REQUEST|COOKIE)
+    confidence: 0.92
+    description: 请求参数未经参数化直接拼入 SQL 语句，存在 SQL 注入。
+
+  - id: JAVA-OBJECTINPUT
+    languages: [java]
+    type: deserialization
+    title: 使用 ObjectInputStream 反序列化数据
+    regex: >-
+      new\s+ObjectInputStream\s*\(
+    confidence: 0.78
+    description: Java 原生反序列化不可信数据极易被利用（CommonsCollections 等利用链），应改用 JSON/白名单校验。
+
+  - id: JAVA-XXE
+    languages: [java]
+    type: xxe
+    title: XML 解析器未显式禁用外部实体
+    regex: >-
+      DocumentBuilderFactory\.newInstance\s*\(
+    skip_context: >-
+      disallow-doctype-decl|external-general-entities|ACCESS_EXTERNAL_DTD|setExpandEntityReferences
+    confidence: 0.55
+    description: 使用 DocumentBuilderFactory 时需设置 disallow-doctype-decl、external-general-entities 等特性以防御 XXE；请人工确认配置。
+
+  - id: JAVA-RUNTIME-EXEC
+    languages: [java]
+    type: rce
+    title: Runtime.exec 执行来自请求的命令
+    regex: >-
+      Runtime\.getRuntime\(\)\.exec\s*\(
+    require_source: true
+    confidence: 0.8
+    description: 请求数据出现在 Runtime.exec 调用中，若拼接进命令字符串则存在命令注入。
+
+  - id: JAVA-SQL-CONCAT
+    languages: [java]
+    type: sqli
+    title: SQL 执行语句包含字符串拼接
+    regex: >-
+      \.(?:executeQuery|executeUpdate)\s*\([^;]*\+
+    require_source: true
+    confidence: 0.85
+    description: JDBC 语句由字符串拼接构造，应改用 PreparedStatement 占位符。
+
+  - id: TEMPLATE-SAFE
+    languages: [template, html]
+    type: xss
+    title: 模板中标记用户数据为 safe
+    regex: >-
+      \{\{[^}]*\|\s*safe\s*\}\}
+    confidence: 0.82
+    description: Jinja2 的 |safe 会关闭自动转义，若变量来自用户输入则导致 XSS。
+
+  - id: TEMPLATE-AUTOESCAPE-OFF
+    languages: [template, html]
+    type: xss
+    title: 模板关闭自动转义
+    regex: >-
+      \{%\s*autoescape\s+(?:false|off)\s*%\}
+    confidence: 0.85
+    description: 关闭 autoescape 后所有变量输出均未编码，极易造成 XSS。
+
+  - id: TEMPLATE-V-HTML
+    languages: [template, html]
+    type: xss
+    title: Vue v-html 渲染不可信内容
+    regex: >-
+      v-html\s*=
+    require_source: true
+    confidence: 0.68
+    description: v-html 会按 HTML 解析内容，若绑定用户输入需先做白名单净化。
+
+  - id: GEN-CORS-CREDENTIALS
+    languages: [config, text]
+    type: security_misconfig
+    title: CORS 通配来源与凭据同时启用
+    regex: >-
+      (?i)Access-Control-Allow-Origin\s*:\s*\*
+    confidence: 0.66
+    description: 响应头允许任意来源跨域访问；若同时允许凭据，攻击者站点可代表用户读取数据。
+
+  - id: GEN-DEBUG-TRUE
+    languages: [config, text]
+    type: security_misconfig
+    title: 配置中启用调试模式
+    regex: >-
+      (?i)^\s*DEBUG\s*[:=]\s*(?:true|1|on)\s*$
+    confidence: 0.7
+    description: 生产配置启用 DEBUG 会泄露堆栈、SQL 与内部变量。

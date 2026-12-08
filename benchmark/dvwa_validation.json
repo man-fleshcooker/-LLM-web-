@@ -1,0 +1,84 @@
+{
+  "cases": 8,
+  "hits": 6,
+  "hit_rate": 0.75,
+  "note": "DVWA 低难度关卡抽样；仅验证源汇同文件的场景。存储型 XSS 与跨文件包含属于已知局限。",
+  "rows": [
+    {
+      "module": "exec",
+      "file": "vulnerabilities/exec/source/low.php",
+      "expected": "rce",
+      "detected": [
+        "rce"
+      ],
+      "hit": true,
+      "note": "命令执行"
+    },
+    {
+      "module": "sqli",
+      "file": "vulnerabilities/sqli/source/low.php",
+      "expected": "sqli",
+      "detected": [
+        "sqli"
+      ],
+      "hit": true,
+      "note": "SQL 注入"
+    },
+    {
+      "module": "sqli_blind",
+      "file": "vulnerabilities/sqli_blind/source/low.php",
+      "expected": "sqli",
+      "detected": [
+        "sqli"
+      ],
+      "hit": true,
+      "note": "SQL 盲注"
+    },
+    {
+      "module": "open_redirect",
+      "file": "vulnerabilities/open_redirect/source/low.php",
+      "expected": "open_redirect",
+      "detected": [
+        "open_redirect"
+      ],
+      "hit": true,
+      "note": "开放重定向"
+    },
+    {
+      "module": "upload",
+      "file": "vulnerabilities/upload/source/low.php",
+      "expected": "file_upload",
+      "detected": [
+        "file_upload"
+      ],
+      "hit": true,
+      "note": "不安全文件上传"
+    },
+    {
+      "module": "xss_r",
+      "file": "vulnerabilities/xss_r/source/low.php",
+      "expected": "xss",
+      "detected": [
+        "xss"
+      ],
+      "hit": true,
+      "note": "反射型 XSS"
+    },
+    {
+      "module": "xss_s",
+      "file": "vulnerabilities/xss_s/source/low.php",
+      "expected": "xss",
+      "detected": [],
+      "hit": false,
+      "note": "存储型 XSS（输出在另一文件）"
+    },
+    {
+      "module": "fi",
+      "file": "vulnerabilities/fi/index.php",
+      "expected": "path_traversal",
+      "detected": [],
+      "hit": false,
+      "note": "文件包含（跨文件）"
+    }
+  ]
+}

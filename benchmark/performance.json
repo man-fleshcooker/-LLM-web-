@@ -1,0 +1,12 @@
+{
+  "runs": 1020,
+  "files": 51,
+  "iterations": 20,
+  "total_bytes_per_iteration": 10060,
+  "mean_ms": 0.324,
+  "median_ms": 0.284,
+  "p95_ms": 0.611,
+  "max_ms": 2.822,
+  "throughput_files_per_second": 3079.69,
+  "elapsed_seconds": 0.331
+}

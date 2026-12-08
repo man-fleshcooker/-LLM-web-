@@ -1,0 +1,196 @@
+# VulnLens 本地漏洞知识库
+# 用于：1) 规则命中后的解释补全；2) 检索增强提示词（RAG）中的领域知识；
+# 3) 离线模式下生成修复建议。内容依据 OWASP Top 10 (2021)、MITRE CWE 与
+# 各框架官方安全指南整理，仅保留检测所需的最小知识。
+entries:
+  - key: xss
+    cwe: CWE-79
+    name: 跨站脚本（XSS）
+    summary: 应用把不可信数据放入 HTML 页面、属性、URL 或 JavaScript 上下文，浏览器将其当作代码执行。
+    root_cause: 输出编码缺失或错误；模板自动转义被关闭；使用 innerHTML、document.write、Markup/|safe 等危险 API。
+    typical_sinks: ["innerHTML", "document.write", "dangerouslySetInnerHTML", "Markup(", "|safe", "render_template_string", "echo"]
+    detection_hints: ["检查请求参数是否进入 HTML 响应", "检查模板是否关闭 autoescape", "检查富文本是否使用白名单净化"]
+    remediation: ["按输出上下文进行 HTML/属性/URL/JS 编码", "保持模板自动转义开启", "富文本使用 DOMPurify 或 bleach 白名单净化", "设置 Content-Security-Policy 作为纵深防御"]
+    secure_example: |
+      # Flask/Jinja2：保持自动转义，不要对用户数据使用 |safe
+      return render_template("hello.html", name=name)
+      # 前端：优先使用 textContent；确需 HTML 时使用 DOMPurify.sanitize(html)
+  - key: sqli
+    cwe: CWE-89
+    name: SQL 注入
+    summary: 用户输入改变了 SQL 语句的结构，攻击者可绕过条件、联合查询或调用数据库危险函数。
+    root_cause: 使用字符串拼接、f-string、format 或模板字面量构造 SQL；动态表名/列名未做白名单。
+    typical_sinks: ["cursor.execute", "executemany", "db.query", "mysqli_query", "Statement.executeQuery", "jdbcTemplate.query"]
+    detection_hints: ["SQL 语句是否为常量", "参数是否通过占位符绑定", "动态表名是否来自白名单", "ORM 的 raw/extra 是否拼接输入"]
+    remediation: ["使用参数化查询/预编译语句", "动态标识符使用严格白名单", "数据库账号最小权限", "关闭详细 SQL 错误回显"]
+    secure_example: |
+      cur.execute("SELECT * FROM users WHERE id = %s", (user_id,))
+      // Node.js
+      db.query("SELECT * FROM users WHERE id = ?", [userId]);
+  - key: rce
+    cwe: CWE-78
+    name: 操作系统命令注入
+    summary: 用户输入进入 shell 命令，攻击者通过 ; | && $() 等元字符执行任意命令。
+    root_cause: 拼接命令字符串并交给 shell；使用 os.system、shell=True、child_process.exec 等接口。
+    typical_sinks: ["os.system", "os.popen", "subprocess(..., shell=True)", "child_process.exec", "Runtime.getRuntime().exec", "system(", "exec("]
+    detection_hints: ["是否必须调用外部命令", "是否使用参数数组", "参数是否经过白名单校验", "是否以低权限运行"]
+    remediation: ["使用参数数组并设置 shell=False", "用库函数替代外部命令", "参数白名单与长度限制", "最小权限与容器隔离"]
+    secure_example: |
+      subprocess.run(["ping", "-c", "1", host], shell=False, check=False, timeout=5)
+  - key: code_injection
+    cwe: CWE-94
+    name: 代码注入
+    summary: 应用把不可信字符串当作代码执行，等价于远程代码执行。
+    root_cause: eval/exec/compile/new Function 接收外部输入；动态导入或脚本引擎未限制。
+    typical_sinks: ["eval(", "exec(", "compile(", "new Function(", "assert("]
+    detection_hints: ["是否可以用映射表/解析器替代", "输入是否来自请求", "是否存在沙箱与白名单"]
+    remediation: ["禁止对不可信数据使用动态执行", "使用显式分支或安全表达式解析器", "必须动态执行时使用隔离沙箱与最小权限"]
+    secure_example: |
+      operations = {"add": lambda a, b: a + b, "sub": lambda a, b: a - b}
+      result = operations[op](a, b)  # 白名单，而不是 eval(f"{a}{op}{b}")
+  - key: path_traversal
+    cwe: CWE-22
+    name: 路径遍历
+    summary: 用户控制文件路径，通过 ../、绝对路径或符号链接访问应用目录之外的文件。
+    root_cause: 直接把请求参数拼接到 open/send_file/include 等文件 API；只做字符串替换而未规范化路径。
+    typical_sinks: ["open(", "send_file(", "FileResponse(", "fs.readFile(", "include(", "new FileInputStream(", "Files.read"]
+    detection_hints: ["路径是否由用户控制", "是否使用 basename/secure_filename", "规范化后是否校验根目录前缀", "是否允许绝对路径"]
+    remediation: ["使用文件 ID 映射到固定目录", "规范化路径并校验其位于允许根目录内", "文件名使用 secure_filename 与随机名", "禁用目录浏览与符号链接跟随"]
+    secure_example: |
+      base = Path(UPLOAD_DIR).resolve()
+      target = (base / secure_filename(name)).resolve()
+      if base not in target.parents:
+          abort(400)
+  - key: ssrf
+    cwe: CWE-918
+    name: 服务端请求伪造（SSRF）
+    summary: 服务端按用户提供的地址发起请求，攻击者可访问内网、云元数据或本地管理端口。
+    root_cause: URL 参数直接传给 HTTP 客户端；缺少协议、域名与 IP 白名单；跟随重定向。
+    typical_sinks: ["requests.get", "httpx.get", "urllib.request.urlopen", "axios.get", "fetch(", "curl_exec", "new URL("]
+    detection_hints: ["目标 URL 是否来自请求", "是否限制协议为 http/https", "解析后的 IP 是否检查内网/保留地址", "是否跟随重定向"]
+    remediation: ["目标域名白名单", "解析并校验 IP，拒绝内网与保留地址", "禁止跟随重定向或重新校验每一跳", "网络层限制出站访问"]
+    secure_example: |
+      if urlsplit(url).scheme not in ("http", "https"):
+          raise ValueError("scheme not allowed")
+      if not is_public_host(urlsplit(url).hostname):
+          raise ValueError("internal address blocked")
+  - key: deserialization
+    cwe: CWE-502
+    name: 不安全反序列化
+    summary: 对不可信数据执行原生反序列化，可触发任意对象构造与利用链，最终导致代码执行。
+    root_cause: pickle/yaml.load/Java ObjectInputStream/PHP unserialize 接收外部数据；未做类型白名单与签名校验。
+    typical_sinks: ["pickle.loads", "pickle.load", "yaml.load", "marshal.loads", "ObjectInputStream", "unserialize("]
+    detection_hints: ["数据是否来自网络或用户", "是否可以使用 JSON", "是否启用类型白名单", "是否校验签名"]
+    remediation: ["改用 JSON 等纯数据格式", "YAML 使用 safe_load", "必须原生反序列化时启用类型白名单与签名校验", "隔离反序列化进程"]
+    secure_example: |
+      data = json.loads(payload)
+      config = yaml.safe_load(text)
+  - key: hardcoded_secret
+    cwe: CWE-798
+    name: 硬编码凭据
+    summary: 口令、API Key、私钥等以字符串字面量形式写入源码或配置，随仓库/镜像泄露。
+    root_cause: 开发便利导致凭据入库；示例配置未替换；CI 缺少密钥扫描。
+    typical_sinks: ["password =", "SECRET_KEY =", "api_key =", "token =", "-----BEGIN PRIVATE KEY-----"]
+    detection_hints: ["字面量是否为占位符", "是否来自环境变量", "是否在测试代码中", "是否已轮换"]
+    remediation: ["迁移到环境变量或密钥管理服务", "立即轮换已泄露凭据", "启用 gitleaks/trufflehog 等密钥扫描", "限制密钥权限与有效期"]
+    secure_example: |
+      api_key = os.environ["API_KEY"]
+  - key: weak_crypto
+    cwe: CWE-327
+    name: 弱加密算法
+    summary: 使用 MD5/SHA-1/DES 等已被攻破或强度不足的算法保护敏感数据。
+    root_cause: 历史代码沿用；误把快速哈希用于口令存储；自行实现加密。
+    typical_sinks: ["hashlib.md5", "hashlib.sha1", "DES.new", "RC4", "algorithms: none"]
+    detection_hints: ["用途是口令、签名还是普通校验", "是否加盐", "是否使用慢哈希"]
+    remediation: ["口令使用 bcrypt/scrypt/Argon2", "完整性校验使用 SHA-256 及以上", "禁用 DES/RC4", "使用成熟密码库"]
+    secure_example: |
+      import bcrypt
+      hashed = bcrypt.hashpw(password.encode(), bcrypt.gensalt())
+  - key: open_redirect
+    cwe: CWE-601
+    name: 开放重定向
+    summary: 应用接受用户提供的跳转地址并跳转到外部站点，可用于钓鱼或 OAuth 令牌窃取。
+    root_cause: redirect 目标直接使用请求参数；只校验前缀/包含而不做完整域名匹配。
+    typical_sinks: ["redirect(", "HttpResponseRedirect(", "res.redirect(", "header(\"Location:"]
+    detection_hints: ["目标是否来自请求", "是否只允许站内相对路径", "是否校验完整主机名"]
+    remediation: ["使用站内路径白名单或 ID 映射", "解析 URL 并校验主机与协议", "禁止 //evil.com 形式", "OAuth 回调地址预注册"]
+    secure_example: |
+      if not next_url.startswith("/") or next_url.startswith("//"):
+          next_url = "/"
+  - key: ssti
+    cwe: CWE-1336
+    name: 服务端模板注入（SSTI）
+    summary: 用户输入被当作模板源码编译，攻击者可读取变量并借模板引擎特性执行代码。
+    root_cause: render_template_string/Template 接收用户输入；把用户输入拼进模板文件。
+    typical_sinks: ["render_template_string", "jinja2.Template", "Environment.from_string", "Template(", "{{", "{%"]
+    detection_hints: ["模板是否来自用户", "用户数据是否仅作为上下文变量", "是否使用沙箱环境"]
+    remediation: ["模板固定为文件，用户数据只作为变量传入", "保持自动转义", "必须动态模板时使用沙箱与严格白名单"]
+    secure_example: |
+      return render_template("greet.html", name=name)
+  - key: xxe
+    cwe: CWE-611
+    name: XML 外部实体注入（XXE）
+    summary: XML 解析器解析外部实体，攻击者可读取本地文件、发起内网请求或造成拒绝服务。
+    root_cause: 解析器默认启用 DTD/外部实体；未设置安全特性。
+    typical_sinks: ["lxml.etree.parse", "DocumentBuilder.parse", "SAXParser.parse", "XMLInputFactory"]
+    detection_hints: ["XML 是否来自不可信来源", "是否禁用 DOCTYPE", "是否禁用外部实体", "是否允许网络访问"]
+    remediation: ["禁用 DTD 与外部实体", "使用 defusedxml 等安全解析库", "限制 XML 大小与解析时间"]
+    secure_example: |
+      factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", True);
+      factory.setFeature("http://xml.org/sax/features/external-general-entities", False);
+  - key: nosql_injection
+    cwe: CWE-943
+    name: NoSQL 注入
+    summary: 请求中的对象/操作符改变了 NoSQL 查询语义，可绕过认证或越权读取。
+    root_cause: 直接把请求 JSON 作为查询条件；未校验参数类型，允许 $ne、$gt、$where 等操作符。
+    typical_sinks: ["collection.find", "findOne", "$where", "$ne", "db.getCollection"]
+    detection_hints: ["查询条件是否来自请求 JSON", "是否允许对象型参数", "是否使用 schema 校验"]
+    remediation: ["校验参数为标量类型", "使用查询构造器与 schema 校验", "拒绝以 $ 开头的用户键", "最小权限数据库账号"]
+    secure_example: |
+      username = str(payload.get("username", ""))
+      user = db.users.find_one({"username": username})
+  - key: file_upload
+    cwe: CWE-434
+    name: 不安全文件上传
+    summary: 上传文件的类型、名称或存储位置未受限，攻击者可上传脚本或覆盖关键文件。
+    root_cause: 使用原始文件名拼路径；仅校验 Content-Type；上传目录可执行脚本。
+    typical_sinks: ["file.save(", "move_uploaded_file", "MultipartFile.transferTo", "fs.writeFile("]
+    detection_hints: ["是否校验扩展名与 MIME", "是否重命名", "存储目录是否可执行", "是否限制大小"]
+    remediation: ["扩展名与 MIME 双重白名单", "随机文件名并隔离存储", "上传目录禁止脚本执行", "限制大小与数量"]
+    secure_example: |
+      name = secure_filename(upload.filename)
+      target = Path(UPLOAD_DIR) / f"{uuid4().hex}{Path(name).suffix}"
+  - key: csrf
+    cwe: CWE-352
+    name: 跨站请求伪造（CSRF）
+    summary: 攻击者诱导已登录用户向应用发送非预期请求，执行状态变更操作。
+    root_cause: 仅依赖 Cookie 鉴权；状态变更接口未校验 CSRF Token / Origin。
+    typical_sinks: ["POST /transfer", "POST /change-password", "state-changing GET"]
+    detection_hints: ["是否存在状态变更接口", "是否校验 CSRF Token", "Cookie 是否 SameSite", "是否校验 Origin/Referer"]
+    remediation: ["同步令牌模式", "SameSite=Lax/Strict", "校验 Origin/Referer", "敏感操作二次确认"]
+    secure_example: |
+      # Flask-WTF 自动注入并校验 csrf_token
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  - key: security_misconfig
+    cwe: CWE-16
+    name: 安全配置缺陷
+    summary: 调试模式、宽松 CORS、默认口令、目录浏览等配置扩大攻击面。
+    root_cause: 开发配置带入生产；缺少安全基线与配置审计。
+    typical_sinks: ["debug=True", "origin: '*'", "Access-Control-Allow-Origin: *", "DEBUG = True"]
+    detection_hints: ["是否为生产配置", "是否允许任意来源", "是否暴露调试端点", "是否使用默认口令"]
+    remediation: ["生产关闭调试", "CORS 限制可信来源", "移除默认账号与示例页面", "建立配置基线与自动检查"]
+    secure_example: |
+      app.run(debug=False)
+      CORS(app, origins=["https://app.example.com"])
+  - key: info_disclosure
+    cwe: CWE-200
+    name: 敏感信息泄露
+    summary: 错误堆栈、调试信息、备份文件或过度的接口字段暴露内部信息。
+    root_cause: 生产环境返回详细异常；接口序列化整个对象；日志包含敏感字段。
+    typical_sinks: ["traceback", "DEBUG=True", "console.log(error)", "return e.stack"]
+    detection_hints: ["错误响应是否包含堆栈", "接口是否返回多余字段", "日志是否含凭据", "是否存在备份文件"]
+    remediation: ["统一异常处理与通用错误码", "接口字段白名单", "日志脱敏", "移除备份与调试文件"]
+    secure_example: |
+      except Exception:
+          logger.exception("request failed")
+          return jsonify({"error": "internal error"}), 500
