@@ -112,8 +112,7 @@ vulnlens/                   # 项目代码（本目录）
 ├── .env.example
 └── run.py
 
-../docs/                    # 与代码同级：课程报告、图、截图、调研
-../scripts/                 # 与代码同级：评测、图表、截图、Mock LLM
+
 ```
 
 ## 测试与评测
@@ -168,12 +167,6 @@ python scripts/perf_probe.py            # 静态引擎延迟/吞吐
 - **Semgrep**、**OWASP ZAP**、**sqlmap**、**DVWA**：规则静态分析、动态测试与教学靶场的代表。
 - 参考仓库仅用于阅读与对比（`../references/`，不随交付代码打包）；本项目代码为独立实现，未复制第三方源码。
 
-## 报告
-
-- `../docs/基于LLM的Web代码漏洞智能检测及修复系统-详细设计报告.docx` / `.pdf`
-- `../docs/基于LLM的Web代码漏洞智能检测及修复系统-实现报告.docx` / `.pdf`
-- 图表：`../docs/figures/`；截图：`../docs/screenshots/`；报告生成脚本：`../docs/build/`
-- 在仓库根目录重新生成报告：`python docs/build/build_detailed_design.py`、`python docs/build/build_implementation_report.py`，再运行 `docs/build/update_docx.ps1` 更新目录并导出 PDF（需要 Word）。
 
 ## 已知局限
 
